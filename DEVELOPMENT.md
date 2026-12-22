@@ -9,10 +9,12 @@ local api = Auctionator and Auctionator.API and Auctionator.API.v1
 local price = api and api.GetAuctionPriceByItemID and api.GetAuctionPriceByItemID("MyAddon", 2589)
 ```
 
+When CopperWire provides the price API, `Auctionator.IsCopperWire == true`. Check for each function you intend to call before showing controls. For example, a shopping list export needs both `api.ConvertToSearchString` and `api.CreateShoppingList`. CopperWire leaves shopping, search and scanner methods undefined.
+
 ## What readers get
 
 - The lowest known buyout in copper per unit. An unknown price returns `nil`. The bridge never substitutes a historical median, vendor value or zero. AuctionMaster controls pricing, region selection and data expiry.
-- Prices update after a scan or search. Early subscribers also receive a refresh when the regional data loads at login. No auction house window is required to read existing prices.
+- Prices update after a scan or search. Readers subscribed before the regional snapshot arrived get a refresh at login. Later subscribers can read the current price immediately. The realm database becomes available at `PLAYER_LOGIN`.
 - A gear ID is retried as an item string so the game can supply its level. Uncached gear may be unknown until its item data loads. AuctionMaster groups random suffixes, so a recognized suffix gets a base price and fails the exact-match check. Battle pets need a species link.
 
 The bridge targets the price interfaces in [Auctionator 360](https://www.curseforge.com/wow/addons/auctionator/files/10356071) and uses the public API in AuctionMaster v12.1.9. The client interface is `16001`.
@@ -30,7 +32,7 @@ For direct database readers, `Auctionator.Database` supports `GetPrice`, `GetFir
 
 ## Load checks
 
-CopperWire loads after AuctionMaster. An enabled Auctionator takes precedence through `## OptionalDeps`. With the optional compatibility setting enabled, CopperWire redirects the exact name `"Auctionator"` in the modern and legacy `IsAddOnLoaded` functions to its own load state. It preserves the native results for other addons.
+CopperWire loads after AuctionMaster. An enabled Auctionator takes precedence through `## OptionalDeps`. By default CopperWire leaves all load checks alone. With `/copperwire compat on` and a reload, `C_AddOns.IsAddOnLoaded` returns CopperWire's load state for `"Auctionator"` regardless of case. It passes all other queries through unchanged. CopperWire never creates or replaces the legacy global `IsAddOnLoaded`.
 
 The client still knows the addon as `CopperWire`. It cannot satisfy [required TOC dependencies](https://warcraft.wiki.gg/wiki/TOC_format#Dependencies) on Auctionator, generate an `ADDON_LOADED` event for Auctionator or affect functions cached before the bridge loaded. Addon existence checks and metadata stay unchanged.
 

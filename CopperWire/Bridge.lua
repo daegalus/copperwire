@@ -7,14 +7,18 @@ local source = AuctionMaster.API
 local listeners = {}
 local processed = "incremental_prices_processed"
 
-local function pricesChanged()
-    if Auctionator ~= addon then return end
-    -- Snapshot registrations so a callback can subscribe or unsubscribe safely.
+-- As in Auctionator, registration changes take effect on the next event.
+local function snapshotListeners()
     local pending = {}
     for _, callback in pairs(listeners) do
         pending[#pending + 1] = callback
     end
-    for _, callback in ipairs(pending) do
+    return pending
+end
+
+local function pricesChanged(pending)
+    if Auctionator ~= addon then return end
+    for _, callback in ipairs(pending or snapshotListeners()) do
         xpcall(callback, geterrorhandler())
     end
 end
@@ -31,6 +35,9 @@ if source.AddDataChangeListener and source.AddDataChangeListener(pricesChanged) 
     addon.IncrementalScan = { Events = { PricesProcessed = processed } }
     addon.EventBus = {}
     function addon.EventBus:Register(listener, events)
+        if type(listener) ~= "table" or type(listener.ReceiveEvent) ~= "function" or type(events) ~= "table" then
+            return self
+        end
         for _, name in ipairs(events) do
             if name == processed then
                 listeners[listener] = function() listener:ReceiveEvent(processed) end
@@ -40,6 +47,7 @@ if source.AddDataChangeListener and source.AddDataChangeListener(pricesChanged) 
     end
 
     function addon.EventBus:Unregister(listener, events)
+        if type(listener) ~= "table" or type(events) ~= "table" then return self end
         for _, name in ipairs(events) do
             if name == processed then listeners[listener] = nil end
         end
@@ -50,12 +58,15 @@ end
 -- Auctionator 360 indexes Forever prices by ruleset and faction on regional
 -- realms, and by the first connected realm and faction otherwise.
 local function ruleset()
-    local active, rule = C_GameRules.IsGameRuleActive, Enum.GameRule
-    local pvp, rp = active(rule.PvPRuleset), active(rule.RPRuleset)
+    local rule = Enum and Enum.GameRule
+    local active = C_GameRules and C_GameRules.IsGameRuleActive
+    if not (rule and active) then return "PvE" end
+    local pvp = rule.PvPRuleset and active(rule.PvPRuleset)
+    local rp = rule.RPRuleset and active(rule.RPRuleset)
     if pvp and rp then return "RPPvP" end
     if pvp then return "PvP" end
     if rp then return "RP" end
-    if active(rule.HardcoreRuleset) then return "HC" end
+    if rule.HardcoreRuleset and active(rule.HardcoreRuleset) then return "HC" end
     return "PvE"
 end
 
@@ -64,12 +75,18 @@ local function realmKey()
     if RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled() then
         realm = ruleset()
     else
-        local realms = GetAutoCompleteRealms()
-        table.sort(realms)
-        realm = realms[1] or GetNormalizedRealmName()
+        local realms = GetAutoCompleteRealms and GetAutoCompleteRealms()
+        if type(realms) == "table" then
+            for _, name in ipairs(realms) do
+                if name ~= "" and (not realm or name < realm) then realm = name end
+            end
+        end
+        if not realm and GetNormalizedRealmName then realm = GetNormalizedRealmName() end
     end
-    local faction = UnitFactionGroup("player")
-    if realm and faction then return realm .. " " .. faction end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    if realm and realm ~= "" and faction and faction ~= "" then
+        return realm .. " " .. faction
+    end
 end
 
 addon.Variables = { GetConnectedRealmRoot = realmKey, GetRegionalRulesetName = ruleset }
@@ -77,41 +94,41 @@ addon.State = {}
 
 -- A secure post-hook cannot change a return value. Only wrap the shared
 -- load check on explicit opt-in, leaving the client's addon registry alone.
-local function aliasLoadCheck(original)
-    return function(name, ...)
-        if not (issecretvalue and issecretvalue(name)) and name == "Auctionator" and Auctionator == addon then
-            return original(addonName, ...)
-        end
-        return original(name, ...)
-    end
-end
-
 local aliasActive = false
 local function enableLoadAlias()
     local original = C_AddOns and C_AddOns.IsAddOnLoaded
     if type(original) ~= "function" then return false end
-    local check = aliasLoadCheck(original)
-    local ok = pcall(function() C_AddOns.IsAddOnLoaded = check end)
-    if not ok or C_AddOns.IsAddOnLoaded ~= check then return false end
-
-    -- Older consumers may use the global form, absent on Forever.
-    if type(IsAddOnLoaded) == "function" then
-        IsAddOnLoaded = aliasLoadCheck(IsAddOnLoaded)
-    elseif IsAddOnLoaded == nil then
-        IsAddOnLoaded = check
+    local function check(name, ...)
+        if not (issecretvalue and issecretvalue(name))
+            and type(name) == "string"
+            and name:lower() == "auctionator"
+            and Auctionator == addon
+        then
+            return original(addonName, ...)
+        end
+        return original(name, ...)
     end
-    return true
+    local ok = pcall(function() C_AddOns.IsAddOnLoaded = check end)
+    return ok and C_AddOns.IsAddOnLoaded == check
 end
 
--- AuctionMaster loads the regional addon inside its own PLAYER_LOGIN handler.
--- ADDON_LOADED fires before it has indexed those prices. Wait for our login
--- handler (registered after AuctionMaster's) to refresh early subscribers.
+local function stopEvents(self)
+    self:UnregisterEvent("ADDON_LOADED")
+    self:UnregisterEvent("PLAYER_LOGIN")
+end
+
+-- AuctionMaster indexes regional prices during PLAYER_LOGIN. Only refresh
+-- readers subscribed before the snapshot arrived. Later readers can already
+-- see it and may interpret a notification as a fresh auction scan.
 local frame = CreateFrame("Frame")
-local companionLoaded = false
+local earlyReaders
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:SetScript("OnEvent", function(self, event, name)
-    if Auctionator ~= addon then return end
+    if Auctionator ~= addon then
+        stopEvents(self)
+        return
+    end
     if event == "ADDON_LOADED" then
         if name == addonName and CopperWireLoadAlias == true then
             aliasActive = enableLoadAlias()
@@ -119,29 +136,30 @@ frame:SetScript("OnEvent", function(self, event, name)
                 CopperWireLoadAlias = false
                 print("CopperWire could not enable the load check. Price lookups still work.")
             end
-        elseif name:match("^AuctionMasterData_%u%u$") then
-            companionLoaded = true
+        elseif type(name) == "string" and name:match("^AuctionMasterData_%u%u$") then
+            earlyReaders = snapshotListeners()
         end
         return
     end
-    self:UnregisterEvent("ADDON_LOADED")
-    self:UnregisterEvent("PLAYER_LOGIN")
+    stopEvents(self)
     local realm = realmKey()
     addon.State.CurrentRealm = realm
     addon.State.Loaded = true
     if realm and AUCTIONATOR_PRICE_DATABASE == nil then
         AUCTIONATOR_PRICE_DATABASE = { __dbversion = 8, [realm] = addon.Database.db }
     end
-    if companionLoaded then pricesChanged() end
+    if earlyReaders then pricesChanged(earlyReaders) end
+    earlyReaders = nil
 end)
 
 Auctionator = addon
 
 SLASH_COPPERWIRE1 = "/copperwire"
 SlashCmdList.COPPERWIRE = function(text)
-    local item = text:match("^%s*(.-)%s*$")
-    if item == "compat" or item == "compat on" or item == "compat off" then
-        if item ~= "compat" then CopperWireLoadAlias = item == "compat on" end
+    local item = (type(text) == "string" and text or ""):match("^%s*(.-)%s*$")
+    local cmd = item:lower():gsub("%s+", " ")
+    if cmd == "compat" or cmd == "compat on" or cmd == "compat off" then
+        if cmd ~= "compat" then CopperWireLoadAlias = cmd == "compat on" end
         print("CopperWire load check is " .. (aliasActive and "on." or "off."))
         if (CopperWireLoadAlias == true) ~= aliasActive then
             print("Use /reload to turn it " .. (CopperWireLoadAlias and "on." or "off."))

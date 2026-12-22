@@ -16,6 +16,27 @@ local function scanDay(timestamp)
     return math.floor((timestamp - epoch) / DAY)
 end
 
+local function itemIDFromString(text)
+    local core = text:match("|H([^|]+)|h") or text
+    return tonumber(core:match("^item:(%d+)") or core:match("^(%d+)$"))
+end
+
+local function hasSuffixOrBonus(item)
+    local body = item:match("item:%d+:([^|]*)")
+    if not body then return false, false end
+    -- Fields after the item ID, including empty enchant and gem slots.
+    local count = 0
+    for value in (body .. ":"):gmatch("([^:]*):") do
+        count = count + 1
+        if count == 6 and value ~= "" and value ~= "0" then
+            return true, false
+        elseif count == 12 then
+            return false, (tonumber(value) or 0) > 0
+        end
+    end
+    return false, false
+end
+
 -- AuctionMaster chooses the newer of the player's scan/search and the regional
 -- snapshot by observation time, including changes within one scan day. Keep
 -- the resolved item so age and quantity refer to the same listing.
@@ -23,7 +44,9 @@ local function lookup(item)
     if issecretvalue and issecretvalue(item) then return nil end
     if type(item) == "number" then
         if item <= 0 or item % 1 ~= 0 or item == 82800 then return nil end
-    elseif type(item) ~= "string" then
+    elseif type(item) == "string" then
+        if itemIDFromString(item) == 82800 then return nil end
+    else
         return nil
     end
 
@@ -56,17 +79,19 @@ end
 
 local function exactFor(item)
     if not priceFor(item) then return false end
+    if type(item) ~= "string" then return true end
+    local id = itemIDFromString(item)
+    if not id then return true end
+
     -- AuctionMaster groups random suffixes. A base price is useful for gear,
     -- but it cannot certify a price for a particular "of the ..." variant.
-    if type(item) == "string" then
-        local id = item:match("item:(%d+)")
-        if id and C_Item.GetItemNameByID then
-            local name = C_Item.GetItemNameByID(item)
-            local base = C_Item.GetItemNameByID(tonumber(id))
-            if name and base and name ~= base then return false end
-        end
-    end
-    return true
+    local hasSuffix, hasBonus = hasSuffixOrBonus(item)
+    if hasSuffix then return false end
+    local getName = C_Item and C_Item.GetItemNameByID
+    local name = (getName and getName(item)) or item:match("|h%[(.-)%]|h")
+    local base = getName and getName(id)
+    if not name or not base then return not hasBonus end
+    return name:gsub("%s*|A.-|a", "") == base:gsub("%s*|A.-|a", "")
 end
 
 local function reader(kind, get)
@@ -110,17 +135,23 @@ local function itemForKey(key)
     return nil
 end
 
-local function snapshot(key)
+local function observation(key)
     local price, item = lookup(itemForKey(key))
     if not price then return nil end
-    local row = { m = price, h = {}, l = {}, a = {} }
     local seconds = source.GetDataAge(item)
-    if seconds then
-        local day = tostring(scanDay(time() - seconds))
+    if not seconds then return price end
+    local quantity = source.GetAvailableQuantity and source.GetAvailableQuantity(item)
+    return price, time() - seconds, quantity
+end
+
+local function snapshot(key)
+    local price, seen, quantity = observation(key)
+    if not price then return nil end
+    local row = { m = price, h = {}, l = {}, a = {} }
+    if seen then
+        local day = tostring(scanDay(seen))
         row.h[day] = price
-        if source.GetAvailableQuantity then
-            row.a[day] = source.GetAvailableQuantity(item)
-        end
+        row.a[day] = quantity
     end
     return row
 end
@@ -148,17 +179,16 @@ function database:GetPriceAge(key)
 end
 
 function database:GetPriceHistory(key)
-    local row = snapshot(key)
-    local day = row and next(row.h)
-    if not day then return {} end
-    local rawDay = tonumber(day)
+    local price, seen, quantity = observation(key)
+    if not seen then return {} end
     return { {
-        rawDay = rawDay, date = date("%Y-%m-%d", epoch + rawDay * DAY),
-        minSeen = row.m, maxSeen = row.m, available = row.a[day],
+        rawDay = scanDay(seen), date = date("%Y-%m-%d", seen),
+        minSeen = price, maxSeen = price, available = quantity,
     } }
 end
 
 bridge.addon = {
+    IsCopperWire = true,
     API = { v1 = api },
     Database = database,
     Utilities = { BasicDBKeyFromLink = basicKey, DBKeyFromLink = keysFromLink },

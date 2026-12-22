@@ -11,7 +11,7 @@ Keep scanning, buying and selling with AuctionMaster. CopperWire shares its pric
 3. Extract the ZIP into `World of Warcraft/_forever_/Interface/AddOns/`. You should see `AddOns/CopperWire/CopperWire.toc`.
 4. Enable **CopperWire** and **AuctionMaster** in the AddOns list. Leave Auctionator disabled. If you enable it, CopperWire steps aside.
 
-If your crafting guide or other addon asks for a price source, choose **Auctionator**. CopperWire handles the rest.
+If another addon asks for a **price source**, choose **Auctionator**. Keep using AuctionMaster for scans, shopping and sales.
 
 ## Check a price
 
@@ -23,9 +23,13 @@ Type `/copperwire 2589` in chat to check Linen Cloth. For any other item, type `
 
 - **CopperWire says “no known buyout.”** Search for the item in AuctionMaster or run a scan. If you rely on AuctionMaster: Data, update it in your addon manager. A newer full scan with no listings clears the older price.
 - **CopperWire shows a price but another addon doesn't.** Try `/copperwire compat on`, then `/reload`. This helps addons that check whether Auctionator is loaded. It changes a shared WoW function, so leave it off unless needed. Check the setting with `/copperwire compat` or switch it off with `/copperwire compat off` and `/reload`.
-- **WoW says Auctionator is a required dependency.** CopperWire supplies price data only. It can't load addons that require Auctionator itself or provide its auction tabs, shopping lists or scanner.
+- **WoW says Auctionator is a required dependency.** That addon needs Auctionator itself.
+
+## Compatibility
 
 Price lookups worked in offline checks with **ForeverFishing**, **ForeverProfessions**, **OneForAll** and **Polestar** using the default settings.
+
+CopperWire shares prices only. “Send to Auctionator” buttons in other addons can't save a shopping list in AuctionMaster, even if they report success. In **Cheap Upgrades**, use `/cu source self` to select its built-in scanner.
 
 [Report a problem](https://github.com/daegalus/copperwire/issues) · [Developer guide](DEVELOPMENT.md)
 

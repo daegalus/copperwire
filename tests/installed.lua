@@ -55,12 +55,22 @@ wow.load()
 local api = Auctionator.API.v1
 local function price() return api.GetAuctionPriceByItemID("Test", 2589) end
 assert(price() == nil)
-local earlyPrice
+local earlyPrice, loginPrice
+local loginUpdates = 0
 api.RegisterForDBUpdate("Early", function() earlyPrice = price() end)
+local lateSubscriber = CreateFrame("Frame")
+lateSubscriber:RegisterEvent("PLAYER_LOGIN")
+lateSubscriber:SetScript("OnEvent", function()
+    loginPrice = price()
+    api.RegisterForDBUpdate("LateLogin", function() loginUpdates = loginUpdates + 1 end)
+end)
 wow.login()
+flush()
 local regional = assert(am.MarketData.Get("2589").price)
-assert(earlyPrice == regional)
+assert(earlyPrice == regional and loginPrice == regional)
+assert(loginUpdates == 0, "Loading a snapshot must not look like a new scan to login subscribers")
 assert(price() == regional and api.GetAuctionPriceByItemLink("Test", "item:2589") == regional)
+assert(api.GetAuctionPriceByItemLink("Test", "item:82800") == nil)
 assert(Auctionator.Database:GetPriceHistory("2589")[1].available == am.MarketData.Get("2589").count)
 print("EU companion only, Linen Cloth per unit (copper)", regional)
 
@@ -82,7 +92,7 @@ end
 
 local unit = regional + 1
 scan(snapshotTime - 300, { { itemDbKey = "2589", count = 10, price = 10 * unit } })
-assert(price() == regional and updates == 1)
+assert(price() == regional and updates == 1 and loginUpdates == 1)
 assert(am.API.GetDataAge(2589) == 60)
 
 -- A search can outrank the snapshot even when the last full scan predates

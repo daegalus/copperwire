@@ -35,6 +35,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           gh release view --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,body,assets -- "$TAG" > release.json
           jq -e --arg tag "$TAG" '.tagName == $tag and .isDraft == false' release.json
           digest=$(jq -er '.assets[] | select(.name == "CopperWire.zip") | .digest' release.json)
@@ -78,8 +79,11 @@ jobs:
               gameVersions: [$game],
               releaseType: $channel,
               changelogType: "markdown",
-              changelog: (if $notes != "" then $notes else
-                (.body | sub("^Download [^\n]*from Assets[^\n]*\n*"; "")) end),
+              changelog: (
+                if $notes != "" then $notes
+                else (.body // "" | sub("^Download [^\n]*from Assets[^\n]*\n*"; ""))
+                end | if test("\\S") then . else "Release " + $version end
+              ),
               relations: {projects: [
                 {slug: "auctionmaster", type: "requiredDependency"},
                 {slug: "auctionmasterdata", type: "optionalDependency"}

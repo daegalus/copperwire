@@ -28,4 +28,6 @@ Price lookups have been tested offline with **ForeverFishing**, **ForeverProfess
 
 If CopperWire shows a price but another addon insists Auctionator isn't loaded, try `/copperwire compat on` followed by `/reload`. This optional setting changes a shared WoW function. Leave it off unless needed. To undo it, use `/copperwire compat off` and `/reload`.
 
-CopperWire provides prices only. It doesn't add Auctionator's shopping lists, scanner or auction tabs. Addons that list Auctionator as a required dependency still need the original addon. If you enable Auctionator, CopperWire automatically steps aside.
+CopperWire shares prices only. “Send to Auctionator” buttons in other addons can't save a shopping list in AuctionMaster, even if they report success. In **Cheap Upgrades**, use `/cu source self` to select its built-in scanner.
+
+Addons that require Auctionator itself still need it installed. If you enable Auctionator, CopperWire steps aside.
