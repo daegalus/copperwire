@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: 0BSD
+name: Release CopperWire
+
+on:
+  push:
+    tags:
+      - '**'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event.created
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Lua and ZIP tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lua5.1 zip unzip
+
+      - name: Stamp the tag, test and package CopperWire
+        run: |
+          perl -pi -e 's/^## Version: .*/## Version: $ENV{GITHUB_REF_NAME}/' CopperWire/CopperWire.toc
+          make package LUA=lua5.1
+          unzip -p dist/CopperWire.zip CopperWire/CopperWire.toc | grep -Fx "## Version: $GITHUB_REF_NAME"
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "CopperWire $GITHUB_REF_NAME" --generate-notes \
+            --notes 'Download **CopperWire.zip** from Assets and extract the CopperWire folder into your WoW Forever AddOns folder.' \
+            -- "$GITHUB_REF_NAME" dist/CopperWire.zip

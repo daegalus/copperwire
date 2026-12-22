@@ -1,0 +1,60 @@
+# CopperWire for developers
+
+CopperWire exposes a subset of Auctionator's price API backed by AuctionMaster. It never writes to either addon's database.
+
+If your addon supports CopperWire and Auctionator, list both in `## OptionalDeps` and check for the function you need at login. For example, this gets the unit price of Linen Cloth in copper.
+
+```lua
+local api = Auctionator and Auctionator.API and Auctionator.API.v1
+local price = api and api.GetAuctionPriceByItemID and api.GetAuctionPriceByItemID("MyAddon", 2589)
+```
+
+## What readers get
+
+- The lowest known buyout in copper per unit. An unknown price returns `nil`. The bridge never substitutes a historical median, vendor value or zero. AuctionMaster controls pricing, region selection and data expiry.
+- Prices update after a scan or search. Early subscribers also receive a refresh when the regional data loads at login. No auction house window is required to read existing prices.
+- A gear ID is retried as an item string so the game can supply its level. Uncached gear may be unknown until its item data loads. AuctionMaster groups random suffixes, so a recognized suffix gets a base price and fails the exact-match check. Battle pets need a species link.
+
+The bridge targets the price interfaces in [Auctionator 360](https://www.curseforge.com/wow/addons/auctionator/files/10356071) and uses the public API in AuctionMaster v12.1.9. The client interface is `16001`.
+
+| Function on `Auctionator.API.v1` | Result |
+| --- | --- |
+| `GetAuctionPriceByItemID(caller, id)`, `GetAuctionPriceByItemLink(caller, link)` | Copper per unit or `nil` |
+| `GetAuctionAgeByItemID(caller, id)`, `GetAuctionAgeByItemLink(caller, link)` | Whole Auctionator scan days since observation or `nil` |
+| `IsAuctionDataExactByItemID(caller, id)`, `IsAuctionDataExactByItemLink(caller, link)` | Whether the price matches the requested item |
+| `RegisterForDBUpdate(caller, callback)` | Calls `callback()` on price updates |
+
+Use the calling addon's name for `caller`. Item IDs are numbers. Links and item strings are passed through to AuctionMaster.
+
+For direct database readers, `Auctionator.Database` supports `GetPrice`, `GetFirstPrice`, `GetPriceAge` and `GetPriceHistory`. Both `Auctionator.Database.db["2589"]` and `AUCTIONATOR_PRICE_DATABASE[Auctionator.State.CurrentRealm]["2589"]` return a fresh snapshot with `.m` and the daily `.h`, `.l`, `.a` tables. Only the latest observation is available. If its timestamp is missing, the daily tables are empty. The bridge keeps no price database on disk and cannot enumerate items with `pairs()` or `rawget()`.
+
+## Load checks
+
+CopperWire loads after AuctionMaster. An enabled Auctionator takes precedence through `## OptionalDeps`. With the optional compatibility setting enabled, CopperWire redirects the exact name `"Auctionator"` in the modern and legacy `IsAddOnLoaded` functions to its own load state. It preserves the native results for other addons.
+
+The client still knows the addon as `CopperWire`. It cannot satisfy [required TOC dependencies](https://warcraft.wiki.gg/wiki/TOC_format#Dependencies) on Auctionator, generate an `ADDON_LOADED` event for Auctionator or affect functions cached before the bridge loaded. Addon existence checks and metadata stay unchanged.
+
+## Test and package
+
+Run `make test` with Lua on the path. To exercise a trusted local installation of AuctionMaster and its EU data with simulated scans, run the following from the repository root.
+
+```sh
+lua tests/installed.lua "/path/to/World of Warcraft/_forever_/Interface/AddOns"
+```
+
+The integration test uses an in-memory account and skips the game's saved files. Run `make package` to test and build the installable ZIP.
+
+The [CurseForge logo](artwork/CopperWire.png) is a 512 × 512 PNG. The addon includes a 128 × 128 TGA for the in-game AddOns list. Both are ready to use. To regenerate them from the [original artwork](artwork/CopperWire-master.png), run `make icons` with FFmpeg installed.
+
+## GitHub releases
+
+[The release workflow](.github/workflows/release.yml) runs when a new tag is pushed to GitHub. Tag the commit containing the code you want to ship. For example, to publish version `v1.0.0` from the current commit, use the following commands.
+
+```sh
+git tag -a v1.0.0 -m "CopperWire v1.0.0"
+git push origin v1.0.0
+```
+
+The workflow stamps the tag into the runner's copy of the TOC, runs the Lua 5.1 tests, verifies the ZIP and publishes a GitHub Release for that same tag. The release includes generated notes and the installable `CopperWire.zip` with its license and artwork credit. A branch push, moved tag or deleted tag does not publish a release.
+
+The [CurseForge description](CURSEFORGE.md) is ready to paste into the Markdown editor. Publishing to CurseForge is separate.
