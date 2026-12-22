@@ -46,15 +46,25 @@ The integration test uses an in-memory account and skips the game's saved files.
 
 The [CurseForge logo](artwork/CopperWire.png) is a 512 × 512 PNG. The addon includes a 128 × 128 TGA for the in-game AddOns list. Both are ready to use. To regenerate them from the [original artwork](artwork/CopperWire-master.png), run `make icons` with FFmpeg installed.
 
-## GitHub releases
+## Publishing to GitHub and CurseForge
 
-[The release workflow](.github/workflows/release.yml) runs when a new tag is pushed to GitHub. Tag the commit containing the code you want to ship. For example, to publish version `v1.0.0` from the current commit, use the following commands.
+[The release workflow](.github/workflows/release.yml) runs when a new tag is pushed to GitHub. Tag the commit containing the code you want to ship. For example, to publish `v1.0.1` from the current commit, use the following commands.
 
 ```sh
-git tag -a v1.0.0 -m "CopperWire v1.0.0"
-git push origin v1.0.0
+git tag -a v1.0.1 -m "CopperWire v1.0.1"
+git push origin v1.0.1
 ```
 
 The workflow stamps the tag into the runner's copy of the TOC, runs the Lua 5.1 tests, verifies the ZIP and publishes a GitHub Release for that same tag. The release includes generated notes and the installable `CopperWire.zip` with its license and artwork credit. A branch push, moved tag or deleted tag does not publish a release.
 
-The [CurseForge description](CURSEFORGE.md) is ready to paste into the Markdown editor. Publishing to CurseForge is separate.
+After GitHub publishes the release, [Publish to CurseForge](.github/workflows/curseforge.yml) downloads that asset, verifies its SHA-256 digest and TOC version, and sends the same ZIP to the [CurseForge Upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api). It looks up the WoW Forever version from the TOC and marks AuctionMaster as required and AuctionMaster: Data as optional. Tags containing `alpha` use the alpha channel. Tags containing `beta` or `-rc` use beta. Other tags publish as releases.
+
+The workflow uses the GitHub Actions variable `CURSEFORGE_PROJECT_ID` and secret `CURSEFORGE_API_TOKEN`. Removing the variable disables automatic CurseForge uploads. Leave the CurseForge packaging webhook disabled to avoid a second submission. Direct uploads use the existing ZIP, so no `.pkgmeta` is needed.
+
+### Submitting an existing release
+
+Check the CurseForge dashboard for the file, including pending submissions. If it's missing, open **Actions → Publish to CurseForge → Run workflow** on `main`, enter the existing GitHub tag, and optionally supply player-facing release notes. The workflow leaves the GitHub release and tag unchanged. Check the run summary for the returned file ID. CurseForge reviews submissions separately.
+
+If a request times out, check the dashboard again before retrying. The server may have received the file.
+
+The [CurseForge project description](CURSEFORGE.md) is maintained separately from file release notes.

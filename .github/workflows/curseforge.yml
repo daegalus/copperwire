@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: 0BSD
+name: Publish to CurseForge
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      CURSEFORGE_API_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing GitHub release tag missing from CurseForge
+        type: string
+        required: true
+      changelog:
+        description: Optional Markdown release notes for players
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: curseforge-${{ inputs.tag }}
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Download and verify the published GitHub ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,body,assets -- "$TAG" > release.json
+          jq -e --arg tag "$TAG" '.tagName == $tag and .isDraft == false' release.json
+          digest=$(jq -er '.assets[] | select(.name == "CopperWire.zip") | .digest' release.json)
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern CopperWire.zip -- "$TAG"
+          [[ "$digest" == "sha256:$(sha256sum CopperWire.zip | cut -d' ' -f1)" ]]
+          unzip -tq CopperWire.zip
+          unzip -p CopperWire.zip CopperWire/CopperWire.toc > manifest.toc
+          grep -Fx "## Version: $TAG" manifest.toc
+
+      - name: Resolve WoW Forever version and submit the ZIP
+        env:
+          PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+          CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          set -euo pipefail
+          [[ "$PROJECT_ID" =~ ^[1-9][0-9]*$ && -n "$CURSEFORGE_API_TOKEN" ]]
+          interface=$(sed -n 's/^## Interface: //p' manifest.toc)
+          [[ "$interface" =~ ^16[0-9]{3}$ ]]
+          version="$((interface / 10000)).$((interface / 100 % 100)).$((interface % 100))"
+
+          curseforge_api() {
+            curl --fail --silent --show-error --max-time 120 --header @- "$@" \
+              <<<"X-Api-Token: $CURSEFORGE_API_TOKEN"
+          }
+
+          # 88568 identifies the Forever flavor. Each client patch has its own version ID.
+          api=https://wow.curseforge.com/api
+          version_id=$(curseforge_api "$api/game/wow/versions" | jq -er --arg version "$version" '
+            [.[] | select(.gameVersionTypeID == 88568 and .name == $version) | .id]
+            | if length == 1 then .[0] else error("Cannot resolve WoW Forever " + $version) end')
+
+          case "${TAG,,}" in
+            *alpha*) channel=alpha ;;
+            *beta*|*-rc*) channel=beta ;;
+            *) channel=release ;;
+          esac
+          jq --arg version "$TAG" --arg channel "$channel" --argjson game "$version_id" \
+            --arg notes "$CHANGELOG" '{
+              displayName: ("CopperWire " + $version),
+              gameVersions: [$game],
+              releaseType: $channel,
+              changelogType: "markdown",
+              changelog: (if $notes != "" then $notes else
+                (.body | sub("^Download [^\n]*from Assets[^\n]*\n*"; "")) end),
+              relations: {projects: [
+                {slug: "auctionmaster", type: "requiredDependency"},
+                {slug: "auctionmasterdata", type: "optionalDependency"}
+              ]}
+            }' release.json > metadata.json
+
+          # Never retry a POST automatically. An interrupted upload may have succeeded.
+          filename="CopperWire-${TAG//[^a-zA-Z0-9._-]/-}.zip"
+          file_id=$(curseforge_api "$api/projects/$PROJECT_ID/upload-file" \
+            --form 'metadata=<metadata.json' --form "file=@CopperWire.zip;filename=$filename" \
+            | jq -er '.id | select(type == "number" and . > 0)')
+          echo "CurseForge accepted $filename for WoW Forever $version (file $file_id)." | tee -a "$GITHUB_STEP_SUMMARY"
