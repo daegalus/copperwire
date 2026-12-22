@@ -37,7 +37,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "CopperWire $GITHUB_REF_NAME" --generate-notes \
+            --title "$GITHUB_REF_NAME" --generate-notes \
             --notes 'Download **CopperWire.zip** from Assets and extract the CopperWire folder into your WoW Forever AddOns folder.' \
             -- "$GITHUB_REF_NAME" dist/CopperWire.zip
 

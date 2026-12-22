@@ -74,7 +74,7 @@ jobs:
           esac
           jq --arg version "$TAG" --arg channel "$channel" --argjson game "$version_id" \
             --arg notes "$CHANGELOG" '{
-              displayName: ("CopperWire " + $version),
+              displayName: $version,
               gameVersions: [$game],
               releaseType: $channel,
               changelogType: "markdown",

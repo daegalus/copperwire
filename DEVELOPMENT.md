@@ -51,9 +51,11 @@ The [CurseForge logo](artwork/CopperWire.png) is a 512 × 512 PNG. The addon inc
 [The release workflow](.github/workflows/release.yml) runs when a new tag is pushed to GitHub. Tag the commit containing the code you want to ship. For example, to publish `v1.0.1` from the current commit, use the following commands.
 
 ```sh
-git tag -a v1.0.1 -m "CopperWire v1.0.1"
+git tag -a v1.0.1 -m "v1.0.1"
 git push origin v1.0.1
 ```
+
+The GitHub release title and CurseForge display name both use the tag exactly as written, such as `v1.0.1`. The ZIP filenames keep the addon name.
 
 The workflow stamps the tag into the runner's copy of the TOC, runs the Lua 5.1 tests, verifies the ZIP and publishes a GitHub Release for that same tag. The release includes generated notes and the installable `CopperWire.zip` with its license and artwork credit. A branch push, moved tag or deleted tag does not publish a release.
 
