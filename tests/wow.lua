@@ -33,7 +33,7 @@ function wow.load()
     local name, ns = "CopperWire", {}
     for line in io.lines(name .. "/" .. name .. ".toc") do
         if line:find("^## SavedVariables") then
-            assert(line == "## SavedVariables: CopperWireLoadAlias")
+            assert(line == "## SavedVariables: CopperWireLoadAlias, CopperWireHistory")
         end
         local file = line:match("^(.-%.lua)%s*$")
         if file then assert(loadfile(name .. "/" .. file))(name, ns) end

@@ -1,11 +1,12 @@
 LUA ?= lua
-FILES = CopperWire/CopperWire.toc CopperWire/Prices.lua CopperWire/Bridge.lua CopperWire/Icon.tga
+FILES = CopperWire/CopperWire.toc CopperWire/Prices.lua CopperWire/History.lua CopperWire/Bridge.lua CopperWire/Icon.tga
 ICON_SOURCE = artwork/CopperWire-master.png
 
 .PHONY: test package icons
 
 test:
 	$(LUA) tests/test.lua
+	$(LUA) tests/history.lua
 	$(LUA) tests/detection.lua
 
 package: test

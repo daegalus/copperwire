@@ -11,13 +11,28 @@ Keep scanning, buying and selling with AuctionMaster. CopperWire shares its pric
 3. Extract the ZIP into `World of Warcraft/_forever_/Interface/AddOns/`. You should see `AddOns/CopperWire/CopperWire.toc`.
 4. Enable **CopperWire** and **AuctionMaster** in the AddOns list. Leave Auctionator disabled. If you enable it, CopperWire steps aside.
 
-If another addon asks for a **price source**, choose **Auctionator**. Keep using AuctionMaster for scans, shopping and sales.
+If another addon supports AuctionMaster directly, choose **AuctionMaster**. Otherwise choose **Auctionator** as its price source. Keep using AuctionMaster for scans, shopping and sales.
 
 ## Check a price
 
 Type `/copperwire 2589` in chat to check Linen Cloth. For any other item, type `/copperwire`, add a space, then Shift-click the item. You'll see the lowest buyout for **one item** and when the price was seen, if known.
 
 **The newest observation wins.** If the Data addon saw Linen Cloth at 20 copper at 09:00 and your scan found it at 25 copper at 09:15, your addons get 25 copper. Installing an older snapshot later won't overwrite a newer scan.
+
+## Optional price history and item search
+
+Install or update **AuctionMaster: Data**, type `/copperwire history on`, then `/reload`. Addons can now find items from your scans and the regional price history. To check the setting, type `/copperwire history`. To switch it off, use `/copperwire history off` and `/reload`.
+
+Charts can show up to 30 days of regional data. Each earlier point is the median of that day's hourly lowest buyouts. The latest point is the actual buyout. Missing days stay blank. If the item has no dated buyout, CopperWire hides the chart so an old price can't take its place.
+
+### Crafter's Journal
+
+Open `/cj` and go to **Options → General → Scan mode**.
+
+- **Auctionator** uses CopperWire prices in Investments. Enable history above for charts and more items in the search box. Start a **full scan in AuctionMaster**. Crafter's Journal can follow it even though its own Scan button is unavailable in this mode. Its spike filter may flag a sudden price rise and show an earlier price.
+- **Crafter's Journal** enables its own Scan button and uses its own 21-day scan history. It can also follow AuctionMaster full scans.
+
+Neither mode needs `/copperwire compat on`. In **ForeverRecipes**, select **AuctionMaster** in the Auction House options for the most precise price ages.
 
 ## Missing prices?
 

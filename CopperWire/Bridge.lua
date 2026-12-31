@@ -4,6 +4,7 @@ if not addon or Auctionator ~= nil then return end
 
 local api = addon.API.v1
 local source = AuctionMaster.API
+local history = bridge.history
 local listeners = {}
 local processed = "incremental_prices_processed"
 
@@ -18,6 +19,7 @@ end
 
 local function pricesChanged(pending)
     if Auctionator ~= addon then return end
+    history.invalidate()
     for _, callback in ipairs(pending or snapshotListeners()) do
         xpcall(callback, geterrorhandler())
     end
@@ -130,23 +132,28 @@ frame:SetScript("OnEvent", function(self, event, name)
         return
     end
     if event == "ADDON_LOADED" then
-        if name == addonName and CopperWireLoadAlias == true then
-            aliasActive = enableLoadAlias()
-            if not aliasActive then
-                CopperWireLoadAlias = false
-                print("CopperWire could not enable the load check. Price lookups still work.")
+        if name == addonName then
+            history.enabled = CopperWireHistory == true
+            if CopperWireLoadAlias == true then
+                aliasActive = enableLoadAlias()
+                if not aliasActive then
+                    CopperWireLoadAlias = false
+                    print("CopperWire could not enable the load check. Price lookups still work.")
+                end
             end
         elseif type(name) == "string" and name:match("^AuctionMasterData_%u%u$") then
+            history.capture(name, AuctionMasterData)
             earlyReaders = snapshotListeners()
         end
         return
     end
     stopEvents(self)
+    history.start()
     local realm = realmKey()
     addon.State.CurrentRealm = realm
     addon.State.Loaded = true
     if realm and AUCTIONATOR_PRICE_DATABASE == nil then
-        AUCTIONATOR_PRICE_DATABASE = { __dbversion = 8, [realm] = addon.Database.db }
+        AUCTIONATOR_PRICE_DATABASE = { __dbversion = 8, [realm] = bridge.rows }
     end
     if earlyReaders then pricesChanged(earlyReaders) end
     earlyReaders = nil
@@ -154,21 +161,27 @@ end)
 
 Auctionator = addon
 
+local function setting(name, active, requested)
+    print("CopperWire " .. name .. " is " .. (active and "on." or "off."))
+    if (requested == true) ~= active then
+        print("Use /reload to turn it " .. (requested and "on." or "off."))
+    end
+end
+
 SLASH_COPPERWIRE1 = "/copperwire"
 SlashCmdList.COPPERWIRE = function(text)
     local item = (type(text) == "string" and text or ""):match("^%s*(.-)%s*$")
     local cmd = item:lower():gsub("%s+", " ")
     if cmd == "compat" or cmd == "compat on" or cmd == "compat off" then
         if cmd ~= "compat" then CopperWireLoadAlias = cmd == "compat on" end
-        print("CopperWire load check is " .. (aliasActive and "on." or "off."))
-        if (CopperWireLoadAlias == true) ~= aliasActive then
-            print("Use /reload to turn it " .. (CopperWireLoadAlias and "on." or "off."))
-        end
-        return
+        return setting("load check", aliasActive, CopperWireLoadAlias)
+    elseif cmd == "history" or cmd == "history on" or cmd == "history off" then
+        if cmd ~= "history" then CopperWireHistory = cmd == "history on" end
+        return setting("history", history.enabled, CopperWireHistory)
     end
     local id = tonumber(item)
     if not id and not (item:find("item:%d+") or item:find("battlepet:%d+")) then
-        print("Use /copperwire with an item ID or link, or /copperwire compat [on|off].")
+        print("Use /copperwire with an item ID or link, or /copperwire compat [on|off] or history [on|off].")
         return
     end
     local price, resolved = bridge.lookup(id or item)

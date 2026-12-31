@@ -15,6 +15,7 @@ local epoch = time({ year = 2020, month = 1, day = 1, hour = 0 })
 local function scanDay(timestamp)
     return math.floor((timestamp - epoch) / DAY)
 end
+bridge.scanDay = scanDay
 
 local function itemIDFromString(text)
     local core = text:match("|H([^|]+)|h") or text
@@ -136,31 +137,43 @@ local function itemForKey(key)
 end
 
 local function observation(key)
-    local price, item = lookup(itemForKey(key))
+    local id = itemForKey(key)
+    local price, item = lookup(id)
     if not price then return nil end
     local seconds = source.GetDataAge(item)
     if not seconds then return price end
     local quantity = source.GetAvailableQuantity and source.GetAvailableQuantity(item)
-    return price, time() - seconds, quantity
+    local seen = time() - seconds
+    local earlier
+    if bridge.history.enabled then
+        earlier = bridge.history.earlier(id, item, scanDay(seen))
+    end
+    return price, seen, quantity, earlier
 end
 
 local function snapshot(key)
-    local price, seen, quantity = observation(key)
+    local price, seen, quantity, earlier = observation(key)
     if not price then return nil end
     local row = { m = price, h = {}, l = {}, a = {} }
     if seen then
         local day = tostring(scanDay(seen))
         row.h[day] = price
         row.a[day] = quantity
+        if earlier then
+            for _, point in ipairs(earlier) do
+                row.h[tostring(point.rawDay)] = point.maxSeen
+            end
+        end
     end
     return row
 end
 
 local database = {}
--- No cache or SavedVariables. Each indexed read is a detached snapshot.
+-- The realm view stays a live lookup even if an addon holds onto it across scans.
 database.db = setmetatable({ version = 2, suffixes = true }, {
     __index = function(_, key) return snapshot(key) end,
 })
+bridge.rows = database.db
 
 function database:GetPrice(key)
     return priceFor(itemForKey(key))
@@ -179,12 +192,14 @@ function database:GetPriceAge(key)
 end
 
 function database:GetPriceHistory(key)
-    local price, seen, quantity = observation(key)
+    local price, seen, quantity, earlier = observation(key)
     if not seen then return {} end
-    return { {
+    local rows = earlier or {}
+    table.insert(rows, 1, {
         rawDay = scanDay(seen), date = date("%Y-%m-%d", seen),
         minSeen = price, maxSeen = price, available = quantity,
-    } }
+    })
+    return rows
 end
 
 bridge.addon = {

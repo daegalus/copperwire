@@ -1,14 +1,15 @@
 ## Interface: 16001
 ## Title: CopperWire
 ## Notes: Shares AuctionMaster prices with addons that read Auctionator data.
-## Version: v1.0.0
+## Version: v1.1.0
 ## Author: Daegalus
 ## X-License: BlueOak-1.0.0 (code), CC-BY-SA-4.0 (artwork)
 ## Category: Auctions
 ## IconTexture: Interface\AddOns\CopperWire\Icon.tga
 ## Dependencies: AuctionMaster
 ## OptionalDeps: Auctionator
-## SavedVariables: CopperWireLoadAlias
+## SavedVariables: CopperWireLoadAlias, CopperWireHistory
 
 Prices.lua
+History.lua
 Bridge.lua

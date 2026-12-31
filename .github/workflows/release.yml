@@ -36,9 +36,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          notes='Download **CopperWire.zip** from Assets and extract the CopperWire folder into your WoW Forever AddOns folder.'
+          changes=$(awk '/^## / { include = ($0 == "## " ENVIRON["GITHUB_REF_NAME"]); next } include' CHANGELOG.md)
+          if [[ -n "$changes" ]]; then
+            notes+=$'\n'"$changes"
+          fi
           gh release create --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$GITHUB_REF_NAME" --generate-notes \
-            --notes 'Download **CopperWire.zip** from Assets and extract the CopperWire folder into your WoW Forever AddOns folder.' \
+            --notes "$notes" \
             -- "$GITHUB_REF_NAME" dist/CopperWire.zip
 
   curseforge:
